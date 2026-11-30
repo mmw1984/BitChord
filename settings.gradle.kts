@@ -38,8 +38,8 @@ val androidSdk: String? = file("local.properties")
 // CI Linux runners often have Android SDK variables even when building *only* desktop.
 // Loading :app then tries to auto-install its NDK and can fail on a corrupted SDK download.
 val desktopOnly = System.getenv("BITCHORD_DESKTOP_ONLY") == "true"
+include(":sharedUi")
 if (!desktopOnly && androidSdk != null && file(androidSdk).isDirectory) {
-    include(":sharedUi")
     include(":app")
 } else {
     logger.lifecycle(

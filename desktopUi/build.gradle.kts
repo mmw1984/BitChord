@@ -21,7 +21,7 @@ kotlin {
         // actuals, desktop lifecycle policy and tests are owned here.
         val jvmSharedMain by creating {
             dependsOn(commonMain.get())
-            kotlin.srcDir(sharedUiSources.dir("jvmSharedMain/kotlin"))
+            kotlin.srcDir(sharedUiSources.dir("commonMain/kotlin"))
         }
         jvmMain.get().dependsOn(jvmSharedMain)
         commonMain.dependencies {

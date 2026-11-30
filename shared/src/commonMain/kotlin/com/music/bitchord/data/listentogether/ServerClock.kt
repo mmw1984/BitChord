@@ -1,5 +1,8 @@
 package com.music.bitchord.data.listentogether
 
+import kotlin.concurrent.Volatile
+import kotlin.time.TimeSource
+
 
 /**
  * This device's offset from the party server's clock.
@@ -33,6 +36,10 @@ package com.music.bitchord.data.listentogether
  * else's. `elapsedRealtime` is monotonic since boot and counts through deep
  * sleep, which is exactly the timeline a playhead should be measured against.
  */
+private val monotonicStart = TimeSource.Monotonic.markNow()
+
+private fun monotonicNowMs(): Long = monotonicStart.elapsedNow().inWholeMilliseconds
+
 class ServerClock(
     /**
      * This device's monotonic milliseconds. Injected because the right source differs per platform:
@@ -40,7 +47,7 @@ class ServerClock(
      * has `System.nanoTime`. Both are monotonic, which is the whole requirement — see the note on
      * the wall clock above.
      */
-    private val localNowMs: () -> Long = { System.nanoTime() / 1_000_000L },
+    private val localNowMs: () -> Long = { monotonicNowMs() },
 ) {
 
     private data class Sample(val offsetMs: Long, val roundTripMs: Long, val takenAtMs: Long)
@@ -58,7 +65,6 @@ class ServerClock(
     /** True once at least one round trip has completed. */
     val synced: Boolean get() = offsetMs != null
 
-    @Synchronized
     fun record(sentAtLocalMs: Long, serverMs: Long, receivedAtLocalMs: Long) {
         val roundTrip = (receivedAtLocalMs - sentAtLocalMs).coerceAtLeast(0)
         val midpoint = sentAtLocalMs + roundTrip / 2
@@ -78,7 +84,6 @@ class ServerClock(
     /** The server's clock, read from here. Null until the first pong lands. */
     fun serverNowMs(): Long? = offsetMs?.let { localNowMs() + it }
 
-    @Synchronized
     fun reset() {
         samples.clear()
         offsetMs = null
