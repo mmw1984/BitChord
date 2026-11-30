@@ -1,6 +1,13 @@
 package com.music.bitchord.ios
 
+import com.music.bitchord.data.model.HomeShelf
+import com.music.bitchord.data.model.MoodGenre
+import com.music.bitchord.data.model.MoodGenreSection
+import com.music.bitchord.data.model.SearchFilter
+import com.music.bitchord.data.model.SearchResult
+import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.shelfLayoutFor
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.darwin.Darwin
@@ -20,6 +27,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
@@ -29,6 +37,8 @@ object Innertube {
         install(ContentNegotiation) { json(json) }
     }
     private var visitorData: String? = null
+    var lastDurationMs: Long? = null
+        private set
 
     private suspend fun post(
         endpoint: String,
@@ -67,12 +77,45 @@ object Innertube {
         return response
     }
 
-    suspend fun search(query: String): List<Song> {
-        val response = post("search", fields = mapOf("query" to JsonPrimitive(query)))
+    suspend fun home(): List<HomeShelf> {
+        val response = post("browse", fields = mapOf("browseId" to JsonPrimitive("FEmusic_home")))
+        return response.objects("musicCarouselShelfRenderer")
+            .mapNotNull(::homeShelfFromRenderer)
+            .filter { it.items.isNotEmpty() }
+    }
+
+    suspend fun explore(): List<MoodGenreSection> {
+        val response = post("browse", fields = mapOf("browseId" to JsonPrimitive("FEmusic_explore")))
+        val items = response.objects("musicNavigationButtonRenderer")
+            .mapNotNull { renderer ->
+                val endpoint = renderer.obj("clickCommand")?.obj("browseEndpoint") ?: return@mapNotNull null
+                val browseId = endpoint.str("browseId") ?: return@mapNotNull null
+                val title = renderer.obj("buttonText")?.runsText().orEmpty()
+                if (title.isBlank()) return@mapNotNull null
+                MoodGenre(
+                    title = title,
+                    browseId = browseId,
+                    params = endpoint.str("params"),
+                    stripeColor = renderer.obj("solid")?.long("leftStripeColor"),
+                )
+            }
+            .distinctBy { it.browseId to it.params }
+        return if (items.isEmpty()) emptyList() else listOf(MoodGenreSection("Moods & genres", items))
+    }
+
+    suspend fun search(query: String): List<Song> = searchSongs(query, SearchFilter.SONGS)
+
+    suspend fun searchSongs(query: String, filter: SearchFilter): List<Song> {
+        val fields = mutableMapOf<String, JsonElement>("query" to JsonPrimitive(query))
+        filter.params?.let { fields["params"] = JsonPrimitive(it) }
+        val response = post("search", fields = fields)
         return response.objects("musicResponsiveListItemRenderer")
             .mapNotNull(::songFromRenderer)
             .distinctBy { it.videoId }
     }
+
+    suspend fun searchResults(query: String, filter: SearchFilter): List<SearchResult> =
+        searchSongs(query, filter).map(SearchResult::Track)
 
     suspend fun streamUrl(videoId: String): String? {
         val playbackContext = buildJsonObject {
@@ -120,9 +163,63 @@ private fun songFromRenderer(renderer: JsonObject): Song? {
     )
 }
 
+
+private fun homeShelfFromRenderer(renderer: JsonObject): HomeShelf? {
+    val header = renderer.obj("header")?.obj("musicCarouselShelfBasicHeaderRenderer")
+    val title = header?.obj("title")?.runsText().orEmpty()
+    if (title.isBlank()) return null
+    val contents = renderer.arr("contents") ?: return null
+    var fromList = false
+    val items = contents.mapNotNull { child ->
+        val obj = child as? JsonObject ?: return@mapNotNull null
+        obj.obj("musicTwoRowItemRenderer")?.let(::shelfItemFromTwoRow)
+            ?: obj.obj("musicResponsiveListItemRenderer")?.let { item ->
+                fromList = true
+                songFromRenderer(item)?.let { song ->
+                    ShelfItem(
+                        title = song.title,
+                        subtitle = song.artist,
+                        thumbnailUrl = song.thumbnailUrl,
+                        videoId = song.videoId,
+                        browseId = null,
+                        isVideo = song.isVideo,
+                    )
+                }
+            }
+    }
+    return HomeShelf(
+        title = title,
+        items = items,
+        layout = shelfLayoutFor(title, items, fromList),
+    )
+}
+
+private fun shelfItemFromTwoRow(renderer: JsonObject): ShelfItem? {
+    val title = renderer.obj("title")?.runsText().orEmpty()
+    if (title.isBlank()) return null
+    val subtitleRuns = renderer.obj("subtitle")?.arr("runs").orEmpty()
+    val subtitle = subtitleRuns.mapNotNull { (it as? JsonObject)?.str("text") }
+        .joinToString("")
+        .replace(" • ", " • ")
+        .trim()
+    val endpoint = renderer.obj("navigationEndpoint")
+    val browse = endpoint?.obj("browseEndpoint")
+    val watch = endpoint?.obj("watchEndpoint")
+    val aspect = renderer.str("aspectRatio").orEmpty()
+    return ShelfItem(
+        title = title,
+        subtitle = subtitle,
+        thumbnailUrl = renderer.bestThumbnail(),
+        videoId = watch?.str("videoId"),
+        browseId = browse?.str("browseId"),
+        isVideo = aspect.contains("16X9") || aspect.contains("WIDESCREEN", ignoreCase = true),
+    )
+}
+
 private fun JsonObject.obj(key: String): JsonObject? = this[key] as? JsonObject
 private fun JsonObject.arr(key: String): JsonArray? = this[key] as? JsonArray
 private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
+private fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)?.longOrNull
 private fun JsonObject.num(key: String): Int = (this[key] as? JsonPrimitive)?.intOrNull ?: 0
 private fun JsonObject.runsText(): String = arr("runs")?.mapNotNull { (it as? JsonObject)?.str("text") }?.joinToString("").orEmpty()
 

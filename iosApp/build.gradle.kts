@@ -18,6 +18,7 @@ kotlin {
     sourceSets {
         iosMain.dependencies {
             implementation(project(":sharedUi"))
+            implementation("io.coil-kt.coil3:coil-network-ktor3:3.0.4")
             implementation("io.ktor:ktor-client-core:3.5.2")
             implementation("io.ktor:ktor-client-darwin:3.5.2")
             implementation("io.ktor:ktor-client-content-negotiation:3.5.2")

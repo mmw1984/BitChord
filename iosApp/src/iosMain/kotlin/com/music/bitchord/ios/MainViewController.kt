@@ -2,21 +2,37 @@ package com.music.bitchord.ios
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -27,16 +43,34 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ComposeUIViewController
+import coil3.compose.AsyncImage
+import com.music.bitchord.data.model.HomeShelf
+import com.music.bitchord.data.model.LibraryPage
+import com.music.bitchord.data.model.MoodGenreSection
+import com.music.bitchord.data.model.SearchFilter
+import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.settings.LibrarySort
 import com.music.bitchord.data.settings.LibraryViewType
+import com.music.bitchord.data.model.LikeStatus
+import com.music.bitchord.playback.PlaybackPosition
+import com.music.bitchord.ui.player.NowPlayingScreen
+import com.music.bitchord.ui.player.PlayerPlatform
+import com.music.bitchord.ui.player.RepeatModes
 import com.music.bitchord.ui.AppUi
 import com.music.bitchord.ui.AppUiHost
-import com.music.bitchord.ui.screens.CompactTrackRow
+import com.music.bitchord.ui.screens.ExploreScreen
+import com.music.bitchord.ui.screens.HomeScreen
+import com.music.bitchord.ui.screens.LibraryScreen
+import com.music.bitchord.ui.screens.SearchScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -53,88 +87,304 @@ private class IosAppUiHost : AppUiHost {
     override fun downloadedIds(): Set<String> = emptySet()
 }
 
-private val bitChordDark = darkColorScheme(
-    primary = Color(0xFFE8E8E8),
-    background = Color(0xFF0F0F0F),
-    surface = Color(0xFF0F0F0F),
-    surfaceVariant = Color(0xFF1E1E1E),
-    onBackground = Color(0xFFF1F1F1),
-    onSurface = Color(0xFFF1F1F1),
-)
+private enum class IosTab(val label: String, val icon: ImageVector) {
+    Home("Home", Icons.Rounded.Home),
+    Explore("Explore", Icons.Rounded.Explore),
+    Library("Library", Icons.Rounded.LibraryMusic),
+    Search("Search", Icons.Rounded.Search),
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun IosBitChordApp() {
     remember { AppUi.install(IosAppUiHost()) }
+    remember { PlayerPlatform.install(IosPlayerHost()) }
     val scope = rememberCoroutineScope()
+    var selectedTab by remember { mutableStateOf(IosTab.Home) }
+
+    var homeState by remember { mutableStateOf<UiState<List<HomeShelf>>>(UiState.Loading) }
+    val homeListState = rememberLazyListState()
+    val homePull = rememberPullToRefreshState()
+
+    var exploreState by remember { mutableStateOf<UiState<List<MoodGenreSection>>>(UiState.Loading) }
+    val exploreListState = rememberLazyListState()
+    val explorePull = rememberPullToRefreshState()
+    val libraryListState = rememberLazyListState()
+    val libraryPull = rememberPullToRefreshState()
+
     var query by remember { mutableStateOf("") }
-    var songs by remember { mutableStateOf<List<Song>>(emptyList()) }
-    var searching by remember { mutableStateOf(false) }
+    var filter by remember { mutableStateOf(SearchFilter.ALL) }
+    var searchResults by remember { mutableStateOf<UiState<List<SearchResult>>?>(null) }
+    val searchListState = rememberLazyListState()
+    var searchFocusRequested by remember { mutableStateOf(false) }
+
     val current by IosPlayer.current.collectAsState()
     val playing by IosPlayer.playing.collectAsState()
     val loading by IosPlayer.loading.collectAsState()
+    val queue by IosPlayer.queue.collectAsState()
+    val queueIndex by IosPlayer.queueIndex.collectAsState()
+    val shuffleEnabled by IosPlayer.shuffleEnabled.collectAsState()
+    val repeatMode by IosPlayer.repeatMode.collectAsState()
+    val durationMs by IosPlayer.durationMs.collectAsState()
+    var fullPlayerOpen by remember { mutableStateOf(false) }
+    val playbackPosition = remember { PlaybackPosition() }
 
-    LaunchedEffect(query) {
-        if (query.isBlank()) {
-            songs = emptyList()
-            searching = false
-        } else {
-            delay(450)
-            searching = true
-            songs = try { Innertube.search(query) } catch (_: Throwable) { emptyList() }
-            searching = false
+    LaunchedEffect(current?.videoId, playing) {
+        while (true) {
+            IosPlayer.refreshDuration()
+            playbackPosition.report(IosPlayer.positionMs(), isPlaying = playing)
+            delay(500)
         }
     }
 
-    MaterialTheme(colorScheme = bitChordDark) {
-        Surface(modifier = Modifier.fillMaxSize().safeDrawingPadding(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-                Text(
-                    "BitChord",
-                    modifier = Modifier.padding(top = 12.dp, bottom = 10.dp),
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Search YouTube Music") },
-                    singleLine = true,
-                )
-                LazyColumn(Modifier.weight(1f).padding(top = 12.dp)) {
-                    items(songs, key = { it.videoId }) { song ->
-                        CompactTrackRow(
-                            title = song.title,
-                            subtitle = listOfNotNull(song.artist, song.durationText).joinToString(" • "),
-                            thumbnailUrl = song.thumbnailUrl,
-                            onClick = { scope.launch { IosPlayer.play(song) } },
-                            onLongPress = null,
-                            isCurrent = current?.videoId == song.videoId,
-                            isPlaying = current?.videoId == song.videoId && playing,
-                            isVideo = song.isVideo,
-                        )
+    suspend fun loadHome() {
+        homeState = UiState.Loading
+        homeState = try {
+            UiState.Success(Innertube.home())
+        } catch (error: Throwable) {
+            UiState.Error(error.message ?: "Could not load Home")
+        }
+    }
+
+    suspend fun loadExplore() {
+        exploreState = UiState.Loading
+        exploreState = try {
+            UiState.Success(Innertube.explore())
+        } catch (error: Throwable) {
+            UiState.Error(error.message ?: "Could not load Explore")
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        loadHome()
+        loadExplore()
+    }
+
+    LaunchedEffect(query, filter) {
+        if (query.isBlank()) {
+            searchResults = null
+        } else {
+            delay(450)
+            searchResults = UiState.Loading
+            searchResults = try {
+                UiState.Success(Innertube.searchResults(query, filter))
+            } catch (error: Throwable) {
+                UiState.Error(error.message ?: "Search failed")
+            }
+        }
+    }
+
+    fun play(song: Song) {
+        scope.launch { IosPlayer.play(song) }
+    }
+
+    IosBitChordTheme {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                when (selectedTab) {
+                    IosTab.Home -> HomeScreen(
+                        state = homeState,
+                        listState = homeListState,
+                        onItemClick = { item, shelfTitle ->
+                            item.videoId?.let { videoId ->
+                                play(
+                                    Song(
+                                        videoId = videoId,
+                                        title = item.title,
+                                        artist = item.subtitle.substringBefore(" • "),
+                                        thumbnailUrl = item.thumbnailUrl,
+                                        isVideo = item.isVideo,
+                                    ),
+                                )
+                            }
+                        },
+                        onRetry = { scope.launch { loadHome() } },
+                        refreshing = homeState is UiState.Loading,
+                        onRefresh = { scope.launch { loadHome() } },
+                        pullState = homePull,
+                        contentPadding = PaddingValues(bottom = 128.dp),
+                        title = "Listen Now",
+                        signedIn = true,
+                        currentSong = current,
+                        isPlaying = playing,
+                    )
+
+                    IosTab.Search -> SearchScreen(
+                        query = query,
+                        onQueryChange = { query = it },
+                        filter = filter,
+                        currentSong = current,
+                        isPlaying = playing,
+                        onFilterChange = { filter = it },
+                        results = searchResults,
+                        loadingMore = false,
+                        onLoadMore = {},
+                        listState = searchListState,
+                        scrollResetTrigger = 0,
+                        focusRequested = searchFocusRequested,
+                        onFocusHandled = { searchFocusRequested = false },
+                        onSongClick = { songs, index -> scope.launch { IosPlayer.playQueue(songs, index) } },
+                        onSongLongPress = {},
+                        onSongSwipe = {},
+                        onTopResultPlay = ::play,
+                        onTopResultPlaylist = {},
+                        onBrowseClick = {},
+                        history = emptyList(),
+                        suggestions = emptyList(),
+                        typeaheadResults = emptyList(),
+                        onSubmit = {},
+                        onSuggestionClick = { query = it },
+                        onHistoryClick = {},
+                        onHistoryRemove = {},
+                        onHistoryClear = {},
+                        contentPadding = PaddingValues(bottom = 128.dp),
+                        topPadding = 12.dp,
+                    )
+
+                    IosTab.Explore -> ExploreScreen(
+                        state = exploreState,
+                        listState = exploreListState,
+                        onCategoryClick = {},
+                        onRetry = { scope.launch { loadExplore() } },
+                        refreshing = exploreState is UiState.Loading,
+                        onRefresh = { scope.launch { loadExplore() } },
+                        pullState = explorePull,
+                        contentPadding = PaddingValues(bottom = 128.dp),
+                    )
+
+                    IosTab.Library -> LibraryScreen(
+                        signedIn = false,
+                        state = UiState.Error("Sign in to view your library"),
+                        listState = libraryListState,
+                        onShelfItemClick = {},
+                        onShelfItemLongPress = {},
+                        onNewPlaylist = {},
+                        onShowAll = {},
+                        replay = {},
+                        onSignIn = {},
+                        onRetry = {},
+                        refreshing = false,
+                        onRefresh = {},
+                        pullState = libraryPull,
+                        contentPadding = PaddingValues(bottom = 128.dp),
+                        links = emptyList(),
+                        deviceItems = emptyList(),
+                    )
+                }
+
+                Column(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.background.copy(alpha = 0.94f))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    current?.let { song ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .clickable { fullPlayerOpen = true }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AsyncImage(
+                                model = song.thumbnailUrl,
+                                contentDescription = null,
+                                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.surface),
+                                contentScale = ContentScale.Crop,
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                                Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                            }
+                            if (loading) {
+                                CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                            } else {
+                                IconButton(onClick = { IosPlayer.toggle() }) {
+                                    Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = null)
+                                }
+                            }
+                            IconButton(onClick = { IosPlayer.next() }) {
+                                Icon(Icons.Rounded.SkipNext, contentDescription = null)
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
                     }
-                    if (searching) {
-                        item {
-                            Row(Modifier.fillMaxWidth().padding(18.dp)) {
-                                CircularProgressIndicator()
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        IosTab.entries.forEach { tab ->
+                            val selected = tab == selectedTab
+                            Column(
+                                Modifier.weight(1f).clickable {
+                                    selectedTab = tab
+                                    if (tab == IosTab.Search) searchFocusRequested = true
+                                }.padding(vertical = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Icon(
+                                    tab.icon,
+                                    contentDescription = tab.label,
+                                    tint = if (selected) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    tab.label,
+                                    color = if (selected) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
                             }
                         }
                     }
                 }
-                current?.let { song ->
-                    Row(
-                        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant)
-                            .clickable { IosPlayer.toggle() }.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(song.title, maxLines = 1, fontWeight = FontWeight.SemiBold)
-                            Text(song.artist, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Text(if (loading) "Loading" else if (playing) "Pause" else "Play")
-                    }
+
+                current?.takeIf { fullPlayerOpen }?.let { song ->
+                    NowPlayingScreen(
+                        song = song,
+                        isPlaying = playing,
+                        isLoading = loading,
+                        position = playbackPosition,
+                        durationMs = durationMs,
+                        audioVersionSwitching = false,
+                        qualityUpgraded = false,
+                        queue = queue,
+                        queueIndex = queueIndex,
+                        hasPrevious = queueIndex > 0,
+                        hasNext = queueIndex + 1 < queue.size,
+                        repeatMode = repeatMode,
+                        shuffleEnabled = shuffleEnabled,
+                        autoplayEnabled = false,
+                        signedIn = true,
+                        accountName = null,
+                        likeStatus = LikeStatus.INDIFFERENT,
+                        onToggleLike = {},
+                        onPlayPause = { IosPlayer.toggle() },
+                        onNext = { IosPlayer.next() },
+                        onPrevious = { IosPlayer.previous() },
+                        onBlockedControl = {},
+                        onSeek = { IosPlayer.seekTo(it) },
+                        onSeekFraction = { fraction ->
+                            if (durationMs > 0) IosPlayer.seekTo((fraction * durationMs).toLong())
+                        },
+                        onToggleShuffle = { IosPlayer.toggleShuffle() },
+                        onCycleRepeat = { IosPlayer.cycleRepeat() },
+                        onToggleAutoplay = {},
+                        onJumpTo = { index -> scope.launch { IosPlayer.playQueue(queue, index) } },
+                        onRemoveFromQueue = {},
+                        onMoveInQueue = { _, _ -> },
+                        onClearQueue = {},
+                        onOpenMenu = {},
+                        onOpenAlbum = {},
+                        onOpenArtist = { _, _ -> },
+                        onOpenPlaybackSource = { fullPlayerOpen = false },
+                        onListenTogether = {},
+                        lyrics = null,
+                        lyricsSource = null,
+                        lyricsProviderStates = emptyMap(),
+                        onSelectLyricsProvider = {},
+                        lyricsUnavailable = false,
+                        lyricsOffsetOpen = false,
+                        onDismissLyricsOffset = {},
+                        windowWidth = maxWidth,
+                        windowHeight = maxHeight,
+                    )
                 }
             }
         }
