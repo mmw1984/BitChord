@@ -1,6 +1,7 @@
 package com.music.bitchord.ios
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -70,10 +72,15 @@ import com.music.bitchord.ui.player.PlayerPlatform
 import com.music.bitchord.ui.player.RepeatModes
 import com.music.bitchord.ui.AppUi
 import com.music.bitchord.ui.AppUiHost
+import com.music.bitchord.ui.components.optimizedHazeEffect
 import com.music.bitchord.ui.screens.ExploreScreen
 import com.music.bitchord.ui.screens.HomeScreen
 import com.music.bitchord.ui.screens.LibraryScreen
 import com.music.bitchord.ui.screens.SearchScreen
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -138,6 +145,7 @@ private fun IosBitChordApp() {
     val durationMs by IosPlayer.durationMs.collectAsState()
     var fullPlayerOpen by remember { mutableStateOf(false) }
     val playbackPosition = remember { PlaybackPosition() }
+    val navHaze = remember { HazeState() }
 
     LaunchedEffect(current?.videoId, playing) {
         while (true) {
@@ -213,6 +221,7 @@ private fun IosBitChordApp() {
                         onRefresh = { scope.launch { loadHome() } },
                         pullState = homePull,
                         contentPadding = feedPadding,
+                        modifier = Modifier.hazeSource(navHaze),
                         title = "Listen Now",
                         signedIn = true,
                         currentSong = current,
@@ -249,6 +258,7 @@ private fun IosBitChordApp() {
                         onHistoryClear = {},
                         contentPadding = feedPadding,
                         topPadding = topInset + 8.dp,
+                        modifier = Modifier.hazeSource(navHaze),
                     )
 
                     IosTab.Explore -> ExploreScreen(
@@ -260,6 +270,7 @@ private fun IosBitChordApp() {
                         onRefresh = { scope.launch { loadExplore() } },
                         pullState = explorePull,
                         contentPadding = feedPadding,
+                        modifier = Modifier.hazeSource(navHaze),
                     )
 
                     IosTab.Library -> LibraryScreen(
@@ -279,18 +290,20 @@ private fun IosBitChordApp() {
                         contentPadding = feedPadding,
                         links = emptyList(),
                         deviceItems = emptyList(),
+                        modifier = Modifier.hazeSource(navHaze),
                     )
                 }
 
                 Column(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.background.copy(alpha = 0.94f))
+                        
                         .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp + bottomInset),
                 ) {
                     current?.let { song ->
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .optimizedHazeEffect(navHaze, HazeStyle(backgroundColor = Color.Black.copy(alpha = 0.24f), tints = listOf(HazeTint(Color.White.copy(alpha = 0.10f))), blurRadius = 28.dp, noiseFactor = 0f, fallbackTint = HazeTint(Color.Black.copy(alpha = 0.35f))))
+                                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(28.dp))
                                 .clickable { fullPlayerOpen = true }
                                 .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp + bottomInset),
                             verticalAlignment = Alignment.CenterVertically,
@@ -320,7 +333,7 @@ private fun IosBitChordApp() {
                         }
                         Spacer(Modifier.height(8.dp))
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).optimizedHazeEffect(navHaze, HazeStyle(backgroundColor = Color.Black.copy(alpha = 0.22f), tints = listOf(HazeTint(Color.White.copy(alpha = 0.09f))), blurRadius = 30.dp, noiseFactor = 0f, fallbackTint = HazeTint(Color.Black.copy(alpha = 0.34f)))).border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(32.dp)), horizontalArrangement = Arrangement.SpaceEvenly) {
                         IosTab.entries.forEach { tab ->
                             val selected = tab == selectedTab
                             Column(
