@@ -45,16 +45,8 @@ internal object DesktopAutomixModels {
     )
 
     val manager by lazy {
-        val userHome = Path.of(System.getProperty("user.home"))
-        val base = if (DesktopPlatform.isWindows) {
-            System.getenv("LOCALAPPDATA")?.takeIf(String::isNotBlank)?.let(Path::of)
-                ?: userHome.resolve("AppData/Local")
-        } else {
-            System.getenv("XDG_DATA_HOME")?.takeIf(String::isNotBlank)?.let(Path::of)
-                ?: userHome.resolve(".local/share")
-        }
         DesktopAutomixModelManager(
-            base.resolve("bitchord/automix-models/final0-umxhq-v1"),
+            DesktopPlatform.dataHome().resolve("bitchord/automix-models/final0-umxhq-v1"),
             DesktopAnalysisRuntime.legacyHome(),
             manifest,
         ) { model -> URI.create(SOURCE + model.name) }

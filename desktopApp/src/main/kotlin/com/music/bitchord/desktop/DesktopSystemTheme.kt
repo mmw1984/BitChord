@@ -9,6 +9,7 @@ internal object DesktopSystemTheme {
     fun isDark(): Boolean = when {
         DesktopPlatform.isWindows -> windowsDark()
         DesktopPlatform.isLinux -> linuxDark()
+        DesktopPlatform.isMac -> macDark()
         else -> false
     }
 
@@ -30,6 +31,9 @@ internal object DesktopSystemTheme {
         if (gtk?.contains("dark", ignoreCase = true) == true) return true
         return System.getenv("GTK_THEME")?.contains("dark", ignoreCase = true) == true
     }
+
+    private fun macDark(): Boolean =
+        command("defaults", "read", "-g", "AppleInterfaceStyle")?.contains("dark", ignoreCase = true) == true
 
     private fun command(vararg args: String): String? = runCatching {
         val p = ProcessBuilder(*args).redirectErrorStream(true).start()

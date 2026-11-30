@@ -1,7 +1,7 @@
 pluginManagement {
     repositories {
         google()
-        mavenCentral()
+        System.getenv("BITCHORD_MAVEN_CENTRAL_MIRROR")?.takeIf(String::isNotBlank)?.let { maven(it) } ?: mavenCentral()
         gradlePluginPortal()
     }
 }
@@ -9,7 +9,7 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
-        mavenCentral()
+        System.getenv("BITCHORD_MAVEN_CENTRAL_MIRROR")?.takeIf(String::isNotBlank)?.let { maven(it) } ?: mavenCentral()
         // NewPipeExtractor is published via JitPack.
         maven("https://jitpack.io")
     }

@@ -24,11 +24,10 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * Interactive Windows sign-in for Chromium browsers.
+ * Interactive sign-in for Chromium browsers.
  *
- * Current Chrome protects account cookies with App-Bound Encryption, deliberately preventing a
- * different executable from decrypting the main profile. Google also rejects account login while
- * remote debugging is active. We therefore sign in normally in a separate browser profile first;
+ * Current Chrome deliberately prevents a different executable from decrypting the main profile.
+ * Google also rejects account login while remote debugging is active. We therefore sign in normally in a separate browser profile first;
  * after that window closes, the same profile is opened headlessly with loopback debugging only
  * long enough for Chrome to hand the completed session back to BitChord.
  */
@@ -39,27 +38,38 @@ internal object DesktopBrowserSignIn {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    /** The first installed browser we can use for the interactive Windows path. */
+    /** The first installed browser we can use for the interactive path. */
     fun preferred(): Browser? {
-        if (!DesktopPlatform.isWindows) return null
-        val local = environmentPath("LOCALAPPDATA", "AppData/Local")
-        val programFiles = System.getenv("ProgramFiles")?.let(Paths::get)
-        val programFilesX86 = System.getenv("ProgramFiles(x86)")?.let(Paths::get)
-        return listOfNotNull(
-            candidate("Chrome", local.resolve("Google/Chrome/Application/chrome.exe")),
-            programFiles?.resolve("Google/Chrome/Application/chrome.exe")?.let { candidate("Chrome", it) },
-            programFilesX86?.resolve("Google/Chrome/Application/chrome.exe")?.let { candidate("Chrome", it) },
-            candidate("Edge", local.resolve("Microsoft/Edge/Application/msedge.exe")),
-            programFiles?.resolve("Microsoft/Edge/Application/msedge.exe")?.let { candidate("Edge", it) },
-            programFilesX86?.resolve("Microsoft/Edge/Application/msedge.exe")?.let { candidate("Edge", it) },
-            candidate("Brave", local.resolve("BraveSoftware/Brave-Browser/Application/brave.exe")),
-            candidate("Vivaldi", local.resolve("Vivaldi/Application/vivaldi.exe")),
-        ).firstOrNull()
+        if (DesktopPlatform.isWindows) {
+            val local = environmentPath("LOCALAPPDATA", "AppData/Local")
+            val programFiles = System.getenv("ProgramFiles")?.let(Paths::get)
+            val programFilesX86 = System.getenv("ProgramFiles(x86)")?.let(Paths::get)
+            return listOfNotNull(
+                candidate("Chrome", local.resolve("Google/Chrome/Application/chrome.exe")),
+                programFiles?.resolve("Google/Chrome/Application/chrome.exe")?.let { candidate("Chrome", it) },
+                programFilesX86?.resolve("Google/Chrome/Application/chrome.exe")?.let { candidate("Chrome", it) },
+                candidate("Edge", local.resolve("Microsoft/Edge/Application/msedge.exe")),
+                programFiles?.resolve("Microsoft/Edge/Application/msedge.exe")?.let { candidate("Edge", it) },
+                programFilesX86?.resolve("Microsoft/Edge/Application/msedge.exe")?.let { candidate("Edge", it) },
+                candidate("Brave", local.resolve("BraveSoftware/Brave-Browser/Application/brave.exe")),
+                candidate("Vivaldi", local.resolve("Vivaldi/Application/vivaldi.exe")),
+            ).firstOrNull()
+        }
+        if (DesktopPlatform.isMac) {
+            return listOfNotNull(
+                candidate("Chrome", Paths.get("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")),
+                candidate("Edge", Paths.get("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge")),
+                candidate("Brave", Paths.get("/Applications/Brave Browser.app/Contents/MacOS/Brave Browser")),
+                candidate("Vivaldi", Paths.get("/Applications/Vivaldi.app/Contents/MacOS/Vivaldi")),
+                candidate("Chromium", Paths.get("/Applications/Chromium.app/Contents/MacOS/Chromium")),
+            ).firstOrNull()
+        }
+        return null
     }
 
     /** Opens [browser] normally for sign-in, then reads the finished session in a headless pass. */
     suspend fun capture(browser: Browser): String = withContext(kotlinx.coroutines.Dispatchers.IO) {
-        val profile = environmentPath("LOCALAPPDATA", "AppData/Local")
+        val profile = DesktopPlatform.dataHome()
             .resolve("BitChord")
             .resolve("Browser Sign In")
             .resolve(browser.name)
