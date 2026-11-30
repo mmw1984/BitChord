@@ -109,7 +109,7 @@ private fun songFromRenderer(renderer: JsonObject): Song? {
         ?.obj("musicResponsiveListItemFlexColumnRenderer")
     val parts = second?.obj("text")?.arr("runs")?.mapNotNull { (it as? JsonObject)?.str("text") }
         ?.filter { it.isNotBlank() && it != "•" }.orEmpty()
-    val artist = parts.firstOrNull() ?: "Unknown artist"
+    val artist = parts.firstOrNull { it !in setOf("Song", "Video", "Episode", "Single", "Album", "Playlist") } ?: "Unknown artist"
     val duration = parts.lastOrNull { part -> part.matches(Regex("\\d+(?::\\d{2})+")) }
     return Song(
         videoId = videoId,
@@ -174,5 +174,5 @@ private fun JsonObject.bestThumbnail(): String? {
         }
     }
     walk(this)
-    return bestUrl
+    return bestUrl?.let { if (it.startsWith("//")) "https:$it" else it }
 }
