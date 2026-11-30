@@ -39,6 +39,7 @@ val androidSdk: String? = file("local.properties")
 // Loading :app then tries to auto-install its NDK and can fail on a corrupted SDK download.
 val desktopOnly = System.getenv("BITCHORD_DESKTOP_ONLY") == "true"
 include(":sharedUi")
+include(":iosApp")
 if (!desktopOnly && androidSdk != null && file(androidSdk).isDirectory) {
     include(":app")
 } else {
