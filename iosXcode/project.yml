@@ -1,0 +1,31 @@
+name: BitChordiOS
+options:
+  bundleIdPrefix: com.music.bitchord
+  createIntermediateGroups: true
+targets:
+  BitChord:
+    type: application
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - Sources
+    prebuildScripts:
+      - name: Copy Compose Resources
+        script: |
+          ROOT="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/compose-resources/composeResources/com.music.bitchord.sharedui.resources"
+          rm -rf "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/compose-resources"
+          mkdir -p "$ROOT"
+          cp -R "$SRCROOT/../sharedUi/build/generated/compose/resourceGenerator/preparedResources/commonMain/composeResources/"* "$ROOT/"
+    dependencies:
+      - framework: ../iosApp/build/bin/iosSimulatorArm64/debugFramework/BitChordCompose.framework
+        embed: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.music.bitchord.ios
+        INFOPLIST_FILE: Info.plist
+        CODE_SIGNING_ALLOWED: NO
+        PRODUCT_NAME: BitChord
+        FRAMEWORK_SEARCH_PATHS: $(inherited) $(SRCROOT)/../iosApp/build/bin/iosSimulatorArm64/debugFramework
+        IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
