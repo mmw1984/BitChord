@@ -18,6 +18,11 @@ kotlin {
     sourceSets {
         iosMain.dependencies {
             implementation(project(":sharedUi"))
+            implementation("io.ktor:ktor-client-core:3.5.2")
+            implementation("io.ktor:ktor-client-darwin:3.5.2")
+            implementation("io.ktor:ktor-client-content-negotiation:3.5.2")
+            implementation("io.ktor:ktor-serialization-kotlinx-json:3.5.2")
+            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
         }
     }
 
