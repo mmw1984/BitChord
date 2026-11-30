@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -100,6 +103,13 @@ private fun IosBitChordApp() {
     remember { AppUi.install(IosAppUiHost()) }
     remember { PlayerPlatform.install(IosPlayerHost()) }
     val scope = rememberCoroutineScope()
+    val safeInsets = WindowInsets.safeDrawing.asPaddingValues()
+    val topInset = safeInsets.calculateTopPadding()
+    val bottomInset = safeInsets.calculateBottomPadding()
+    val feedPadding = PaddingValues(
+        top = topInset + 8.dp,
+        bottom = 128.dp + bottomInset,
+    )
     var selectedTab by remember { mutableStateOf(IosTab.Home) }
 
     var homeState by remember { mutableStateOf<UiState<List<HomeShelf>>>(UiState.Loading) }
@@ -202,7 +212,7 @@ private fun IosBitChordApp() {
                         refreshing = homeState is UiState.Loading,
                         onRefresh = { scope.launch { loadHome() } },
                         pullState = homePull,
-                        contentPadding = PaddingValues(bottom = 128.dp),
+                        contentPadding = feedPadding,
                         title = "Listen Now",
                         signedIn = true,
                         currentSong = current,
@@ -237,8 +247,8 @@ private fun IosBitChordApp() {
                         onHistoryClick = {},
                         onHistoryRemove = {},
                         onHistoryClear = {},
-                        contentPadding = PaddingValues(bottom = 128.dp),
-                        topPadding = 12.dp,
+                        contentPadding = feedPadding,
+                        topPadding = topInset + 8.dp,
                     )
 
                     IosTab.Explore -> ExploreScreen(
@@ -249,7 +259,7 @@ private fun IosBitChordApp() {
                         refreshing = exploreState is UiState.Loading,
                         onRefresh = { scope.launch { loadExplore() } },
                         pullState = explorePull,
-                        contentPadding = PaddingValues(bottom = 128.dp),
+                        contentPadding = feedPadding,
                     )
 
                     IosTab.Library -> LibraryScreen(
@@ -266,7 +276,7 @@ private fun IosBitChordApp() {
                         refreshing = false,
                         onRefresh = {},
                         pullState = libraryPull,
-                        contentPadding = PaddingValues(bottom = 128.dp),
+                        contentPadding = feedPadding,
                         links = emptyList(),
                         deviceItems = emptyList(),
                     )
@@ -275,14 +285,14 @@ private fun IosBitChordApp() {
                 Column(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                         .background(MaterialTheme.colorScheme.background.copy(alpha = 0.94f))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp + bottomInset),
                 ) {
                     current?.let { song ->
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
                                 .background(MaterialTheme.colorScheme.surfaceVariant)
                                 .clickable { fullPlayerOpen = true }
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp + bottomInset),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             AsyncImage(
